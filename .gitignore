@@ -1,7 +1,60 @@
+# ==============================
+# ENVIRONMENT DAN KEAMANAN
+# ==============================
+.env
+.env.*
+!.env.example
+!.env.v3.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ==============================
+# DATABASE LOKAL
+# ==============================
+database-data/
+postgres-data/
+mongo-data/
+*.dump
+
+# ==============================
+# NODE JS
+# ==============================
 node_modules/
 dist/
-.env
-database-data/
+build/
+coverage/
 npm-debug.log
+
+# ==============================
+# QRIS MERCHANT
+# ==============================
+[qQ][rR][iI][sS].png
+[qQ][rR][iI][sS].jpg
+[qQ][rR][iI][sS].jpeg
+
+# ==============================
+# EDITOR
+# ==============================
 .vscode/
+.idea/
+
+# ==============================
+# BACKUP DAN FILE SEMENTARA
+# ==============================
 kantin-seblak-project.zip
+*.log
+*.zip
+*.bak
+*.backup
+*.tmp
+backup/
+
+# ==============================
+# SYSTEM FILE
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini

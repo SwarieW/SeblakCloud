@@ -1,0 +1,17 @@
+KANTIN SEBLAK V3.1 — PELANGGAN TANPA LOGIN
+
+Jika V3 SUDAH terpasang:
+1. Backup kode V3 lama. Ekstrak ZIP ini ke D:\Kantin Seblak dan timpa file V3. File .env.v3 dan database-data tidak ada dalam ZIP, jangan hapus atau timpa keduanya.
+2. Di terminal PowerShell VS Code:
+   cd "D:\Kantin Seblak"
+   docker compose --env-file .env.v3 -f docker-compose.v3.yml up --build -d
+   docker compose --env-file .env.v3 -f docker-compose.v3.yml ps
+3. Buka http://localhost:8080 dan Ctrl+F5. Login Admin ada di navigasi.
+
+Jika V3 BELUM terpasang, ikuti BACA_DULU_V3.md (buat .env.v3 sekali dengan Setup-Env-V3.ps1, hentikan container lama bila perlu).
+
+Perubahan: halaman pelanggan & riwayat & pembayaran tanpa login; tombol admin; halaman lama login/register pelanggan dialihkan; API login/register dibatasi admin; halaman dashboard dan JWT wajib sesi admin; checkout selalu guest. Cash & QRIS, antrean, konfirmasi dan monitoring tetap. QRIS asli tetap di gateway/public/qris.png.
+
+Uji: checkout Cash tanpa login, lihat Pesanan Saya pada tab sama, buka Admin dari tab terpisah, login, konfirmasi pembayaran, mulai masak, selesaikan. Akses cook.html tanpa admin harus dialihkan. Jangan hapus .env.v3 atau database.
+
+Riwayat tamu terkait sessionStorage; menutup tab dapat menghilangkan akses status. Akun pelanggan lama tidak dihapus, token lama tetap berlaku hingga kedaluwarsa, tetapi tidak dapat membuat sesi pelanggan baru. JWT admin unduhan tetap rahasia. Belum diuji pada Docker/DB asli.

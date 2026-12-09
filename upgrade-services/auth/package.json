@@ -1,0 +1,1 @@
+{"name":"kantin-auth-v3","version":"3.0.0","private":true,"dependencies":{"express":"4.21.2","pg":"8.13.3"}}

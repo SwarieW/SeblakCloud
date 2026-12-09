@@ -1,0 +1,65 @@
+services:
+  auth-db:
+    image: postgres:15-alpine
+    container_name: auth_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Isi .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Isi .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Isi .env}
+    volumes:
+      - ./database-data/postgres:/var/lib/postgresql/data
+    networks: [kantinA_net]
+  main-db:
+    image: mongo:6
+    container_name: main_mongo
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:?Isi .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Isi .env}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+    volumes:
+      - ./database-data/mongo:/data/db
+    networks: [kantinA_net]
+  auth-service:
+    build: {context: ./upgrade-services, dockerfile: auth/Dockerfile}
+    container_name: auth_microservice
+    restart: always
+    environment:
+      DB_HOST: auth-db
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:?Isi .env}
+      ADMIN_REGISTER_KEY: ${ADMIN_REGISTER_KEY:?Isi .env}
+      COOKIE_SECURE: 'false'
+    depends_on: [auth-db]
+    networks: [kantinA_net]
+  main-service:
+    build: {context: ./upgrade-services, dockerfile: main/Dockerfile}
+    container_name: main_microservice
+    restart: always
+    environment:
+      MONGO_URI: ${MONGO_URI:?Isi .env}
+      MONGO_DB: ${MONGO_DB}
+      MENU_COLLECTION: ${MENU_COLLECTION:-menuitems}
+      ORDER_COLLECTION: ${ORDER_COLLECTION:-orders}
+      JWT_SECRET: ${JWT_SECRET:?Isi .env}
+    depends_on: [main-db]
+    networks: [kantinA_net]
+  gateway:
+    build: {context: ./upgrade-services, dockerfile: gateway/Dockerfile}
+    container_name: gateway_microservice
+    restart: always
+    ports: ['127.0.0.1:8080:8080']
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Isi .env}
+      AUTH_SERVICE_HOST: http://auth-service:4000
+      MAIN_SERVICE_HOST: http://main-service:4001
+    volumes:
+      - ./gateway/public:/merchant:ro
+    depends_on: [auth-service, main-service]
+    networks: [kantinA_net]
+networks:
+  kantinA_net:
+    driver: bridge
