@@ -574,6 +574,16 @@ app.get(
 );
 
 app.get(
+  api + "/orders/history",
+  admin,
+  wrap(async (req, res) => {
+    const history = await orders.find({orderStatus: {$in: ["COMPLETED", "CANCELLED"]}})
+      .sort({updatedAt: -1, _id: -1}).limit(500).toArray();
+    res.json(history.map(clean));
+  }),
+);
+
+app.get(
   api + "/orders/mine",
   wrap(async (req, res) => {
     const user = identity(req);

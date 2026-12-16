@@ -7,3 +7,8 @@ function keyFor(id){try{return sessionStorage.getItem('order:'+id)||''}catch{ret
 function saveKey(id,key){try{sessionStorage.setItem('order:'+id,key);sessionStorage.setItem('lastOrder',id);}catch{}}
 function methodText(m){return ({CASH:'Cash',QRIS:'QRIS',DEMO:'Uji lama',LEGACY:'Data lama'})[m]||m||'—';}
 function statusText(s){return ({QUEUED:'Menunggu',COOKING:'Sedang dimasak',COMPLETED:'Selesai',CANCELLED:'Dibatalkan'})[s]||s;}
+
+function orderBadge(s){const cls=({QUEUED:'pending',COOKING:'pending',CANCELLED:'cancelled',COMPLETED:'completed'})[s]||'unknown';return `<span class="revision-status ${cls}">${esc(statusText(s))}</span>`;}
+function paymentBadge(o){return o.paymentStatus==='PAID'?`<span class="revision-status completed">✓ ${o.paymentMode==='QRIS'?'QRIS terkonfirmasi':'Lunas'}</span>`:'<span class="revision-status unknown">Belum lunas</span>';}
+function isPackage(m){return m.category==='Food'&&/^paket\s/i.test(String(m.name||'').trim());}
+function packageInfo(m){const name=String(m.name||'');const parts=isPackage(m)&&name.match(/^(.+?)\s*\(([^()]*)\)\s*$/);return parts?{title:parts[1],description:parts[2]}:{title:name,description:''};}
