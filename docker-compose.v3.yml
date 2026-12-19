@@ -1,0 +1,75 @@
+services:
+  auth-db:
+    image: postgres:15-alpine
+    container_name: auth_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Isi .env.v3}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Isi .env.v3}
+      POSTGRES_DB: ${POSTGRES_DB:?Isi .env.v3}
+    volumes:
+      - ./database-data/postgres:/var/lib/postgresql/data
+    networks: [kantinA_net]
+
+  main-db:
+    image: mongo:6
+    container_name: main_mongo
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:?Isi .env.v3}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Isi .env.v3}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-canteen_db}
+    volumes:
+      - ./database-data/mongo:/data/db
+    networks: [kantinA_net]
+
+  auth-service:
+    build: {context: ./upgrade-services, dockerfile: auth/Dockerfile}
+    container_name: auth_microservice
+    restart: always
+    environment:
+      PORT: 4000
+      DB_HOST: auth-db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:?Isi .env.v3}
+      ADMIN_REGISTER_KEY: ${ADMIN_REGISTER_KEY:?Isi .env.v3}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on: [auth-db]
+    networks: [kantinA_net]
+
+  main-service:
+    build: {context: ./upgrade-services, dockerfile: main/Dockerfile}
+    container_name: main_microservice
+    restart: always
+    environment:
+      PORT: 4001
+      MONGO_URI: ${MONGO_URI:?Isi .env.v3}
+      MONGO_DB: ${MONGO_DB:-canteen_db}
+      MENU_COLLECTION: ${MENU_COLLECTION:-menuitems}
+      ORDER_COLLECTION: ${ORDER_COLLECTION:-orders}
+      FIFO_VISIBLE_LIMIT: ${FIFO_VISIBLE_LIMIT:-3}
+      JWT_SECRET: ${JWT_SECRET:?Isi .env.v3}
+    depends_on: [main-db]
+    networks: [kantinA_net]
+
+  gateway:
+    build: {context: ./upgrade-services, dockerfile: gateway/Dockerfile}
+    container_name: gateway_microservice
+    restart: always
+    ports: ['${BIND_ADDR:-127.0.0.1}:8080:8080']
+    environment:
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:?Isi .env.v3}
+      AUTH_SERVICE_HOST: http://auth-service:4000
+      MAIN_SERVICE_HOST: http://main-service:4001
+    volumes:
+      - ./gateway/public:/merchant:ro
+    depends_on: [auth-service, main-service]
+    networks: [kantinA_net]
+
+networks:
+  kantinA_net:
+    driver: bridge

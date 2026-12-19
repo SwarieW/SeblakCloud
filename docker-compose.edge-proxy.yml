@@ -1,0 +1,29 @@
+services:
+  local-edge-proxy:
+    image: nginx:1.27-alpine
+    container_name: kantin_local_edge_proxy
+    restart: unless-stopped
+    env_file:
+      - ./edge-proxy/.env.edge
+    ports:
+      - "${EDGE_HTTP_PORT:-80}:80"
+      - "${EDGE_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./edge-proxy/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+    command: /bin/sh -c "envsubst '$${EDGE_SERVER_NAME} $${CLOUD_PRIMARY_HOST} $${CLOUD_PRIMARY_ORIGIN} $${CLOUD_SECONDARY_HOST} $${CLOUD_SECONDARY_ORIGIN}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf && nginx -g 'daemon off;'"
+    networks:
+      - edge_net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: kantin_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - local-edge-proxy
+    networks:
+      - edge_net
+
+networks:
+  edge_net:
+    driver: bridge

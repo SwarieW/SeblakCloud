@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pesanan saya — Kantin Seblak</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="orders-page">
+  <header>
+    <nav>
+      <a class="brand" href="/"><span class="mark">KS<span>.</span></span><span class="brand-name">Kantin Seblak<small>Riwayat perangkat</small></span></a>
+      <span class="spacer"></span>
+      <a href="/">Kembali ke menu</a>
+    </nav>
+  </header>
+  <main class="receipt">
+    <p class="eyebrow section-kicker">Pesanan / Riwayat Perangkat</p>
+    <section class="panel">
+      <div class="row between">
+        <h1 class="page-title" style="margin:0">Pesanan saya</h1>
+        <button id="prune" class="secondary" type="button" hidden>Bersihkan selesai</button>
+      </div>
+      <p class="muted" style="margin-top:8px">Data pesanan tersimpan otomatis di perangkat ini meskipun kamu keluar halaman atau menutup tab. Pesanan dapat dibatalkan selama <strong>belum masuk ke antrean FIFO dapur</strong>.</p>
+      <div id="msg" hidden></div>
+      <div id="list">Memuat...</div>
+    </section>
+  </main>
+
+  <script src="/common.js"></script>
+  <script>
+    let cachedOrders = [];
+
+    function queueBadge(o) {
+      if (o.orderStatus === 'CANCELLED') {
+        return o.refundStatus === 'PENDING_REFUND'
+          ? '<span class="tag bad">Dibatalkan · Menunggu refund kasir</span>'
+          : '<span class="tag bad">Dibatalkan</span>';
+      }
+      if (o.orderStatus === 'COMPLETED') {
+        return '<span class="tag ok">Selesai</span>';
+      }
+      if (o.inCookQueue) {
+        return `<span class="tag ok">Sudah di antrean FIFO dapur (#${o.queuePosition})</span>`;
+      }
+      return `<span class="tag">Belum masuk antrean dapur (Posisi #${o.queuePosition}) · Bisa dibatalkan</span>`;
+    }
+
+    async function refreshOrders() {
+      try {
+        const saved = listSavedOrders();
+        if (!saved.length) {
+          cachedOrders = [];
+          $('prune').hidden = true;
+          $('list').innerHTML = '<div class="empty-state"><strong>Belum ada pesanan tersimpan di perangkat ini</strong><br><a href="/">Kembali ke menu</a></div>';
+          return;
+        }
+
+        const results = await Promise.all(saved.map(async entry => {
+          try {
+            return await api('/api/canteen/orders/' + encodeURIComponent(entry.id), {
+              credentials: 'omit',
+              headers: { 'X-Order-Key': entry.key },
+            });
+          } catch (err) {
+            if (err.status === 404) removeSavedOrder(entry.id);
+            return null;
+          }
+        }));
+
+        cachedOrders = results
+          .filter(Boolean)
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        const hasFinished = cachedOrders.some(o => ['COMPLETED', 'CANCELLED'].includes(o.orderStatus));
+        $('prune').hidden = !hasFinished;
+
+        $('list').innerHTML = cachedOrders.map(o => `
+          <article class="order ${o.paymentStatus === 'PAID' ? 'paid' : ''}">
+            <div class="row between">
+              <strong>${esc(o.customerName)} · ${money(o.totalAmount)}</strong>
+              <span class="tag ${o.paymentStatus === 'PAID' ? 'ok' : ''}">${esc(statusText(o.orderStatus))} · ${o.paymentStatus === 'PAID' ? 'Lunas' : 'Belum lunas'}</span>
+            </div>
+            <p class="muted" style="margin:6px 0 8px">${esc(when(o.createdAt))} · ${esc(methodText(o.paymentMode))}</p>
+            <div style="margin-bottom:10px">${queueBadge(o)}</div>
+            <div class="row">
+              <a class="btn secondary" href="/payment.html?id=${encodeURIComponent(o._id)}">Detail &amp; Status</a>
+              ${o.canCustomerCancel ? `<button type="button" class="danger" data-cancel-id="${esc(o._id)}">Batalkan pesanan</button>` : ''}
+            </div>
+          </article>
+        `).join('') || '<div class="empty-state"><strong>Belum ada pesanan aktif di perangkat ini</strong><br><a href="/">Kembali ke menu</a></div>';
+      } catch (e) {
+        $('list').textContent = e.message;
+      }
+    }
+
+    $('list').onclick = async e => {
+      const btn = e.target.closest('[data-cancel-id]');
+      if (!btn) return;
+      const id = btn.dataset.cancelId;
+      if (!confirm('Batalkan pesanan ini? Pesanan masih berada di luar antrean FIFO dapur.')) return;
+      btn.disabled = true;
+      try {
+        const res = await api('/api/canteen/orders/' + encodeURIComponent(id) + '/cancel', {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'X-Order-Key': keyFor(id) },
+        });
+        note('msg', res.refundRequired
+          ? 'Pesanan dibatalkan. Karena sudah terkonfirmasi bayar, silakan tunjukkan ID pesanan ke kasir untuk refund.'
+          : 'Pesanan berhasil dibatalkan dan stok dikembalikan.');
+      } catch (err) {
+        note('msg', err.message, true);
+      } finally {
+        refreshOrders();
+      }
+    };
+
+    $('prune').onclick = () => {
+      if (!confirm('Hapus riwayat pesanan yang sudah selesai/dibatalkan dari perangkat ini?')) return;
+      for (const o of cachedOrders) {
+        if (['COMPLETED', 'CANCELLED'].includes(o.orderStatus)) {
+          removeSavedOrder(o._id);
+        }
+      }
+      refreshOrders();
+    };
+
+    refreshOrders();
+    setInterval(() => { if (!document.hidden) refreshOrders(); }, 4000);
+  </script>
+</body>
+</html>

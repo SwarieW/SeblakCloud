@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Status pesanan — Kantin Seblak</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="payment-page">
+  <header>
+    <nav>
+      <a class="brand" href="/"><span class="mark">KS<span>.</span></span><span class="brand-name">Kantin Seblak<small>Status pesanan</small></span></a>
+      <span class="spacer"></span>
+      <a href="/orders.html">Pesanan saya</a>
+    </nav>
+  </header>
+  <main class="receipt">
+    <p class="eyebrow section-kicker">03 / Pantau pesanan</p>
+    <div class="panel receipt-panel" id="panel">
+      <h1 style="font-size:34px" id="title">Status pesanan</h1>
+      <p class="muted">Pesanan ini tersimpan otomatis di perangkatmu. Kamu dapat kembali ke halaman ini kapan saja lewat menu <strong>Pesanan saya</strong>.</p>
+      <div id="msg" hidden></div>
+      <div id="detail">Memuat pesanan...</div>
+      <div id="pay" class="pay-box" hidden>
+        <h2>Petunjuk pembayaran</h2>
+        <p class="notice" id="instruction"></p>
+        <img class="qris" id="qr" alt="QRIS merchant asli" hidden onerror="this.hidden=true;note('msg','Gambar QRIS belum tersedia. Hubungi kasir.',true)">
+      </div>
+      <div class="row receipt-actions" style="margin-top:16px">
+        <button id="cancel" class="danger" hidden>Batalkan pesanan</button>
+        <a class="btn secondary" href="/">Kembali ke menu</a>
+        <button id="refresh" class="secondary">Refresh status</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="/common.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const id = params.get('id') || (listSavedOrders()[0]?.id || '');
+    let working = false;
+    const headers = () => ({ 'X-Order-Key': keyFor(id) });
+
+    function queueInfoHtml(o) {
+      if (o.orderStatus === 'CANCELLED') {
+        return o.refundStatus === 'PENDING_REFUND'
+          ? '<p class="notice error">Pesanan dibatalkan sebelum masuk antrean FIFO dapur. Karena status pembayaran sudah Lunas, tunjukkan layar ini kepada kasir untuk pengembalian dana.</p>'
+          : '<p class="notice">Pesanan telah dibatalkan dan stok dikembalikan.</p>';
+      }
+      if (o.orderStatus === 'COMPLETED') {
+        return '<p class="notice">Pesanan sudah selesai dimasak. Silakan ambil pesananmu!</p>';
+      }
+      if (o.inCookQueue) {
+        return `<p class="notice"><strong>Sudah masuk antrean FIFO dapur (Posisi #${o.queuePosition})</strong> — Pesanan sedang tampil di layar dapur dan tidak dapat dibatalkan mandiri.</p>`;
+      }
+      return `<p class="notice"><strong>Menunggu masuk antrean FIFO dapur (Posisi #${o.queuePosition} · ${o.ordersAheadOfCookQueue} pesanan lagi sebelum masuk layar dapur)</strong> — Kamu masih dapat membatalkan pesanan ini jika berubah pikiran.</p>`;
+    }
+
+    async function load() {
+      if (working) return;
+      working = true;
+      try {
+        if (!id || !keyFor(id)) {
+          throw new Error('Data akses pesanan tidak ditemukan di perangkat ini. Buka dari perangkat yang digunakan saat memesan.');
+        }
+        const o = await api('/api/canteen/orders/' + encodeURIComponent(id), {
+          credentials: 'omit',
+          headers: headers(),
+        });
+
+        const done = o.orderStatus === 'COMPLETED';
+        const cancelled = o.orderStatus === 'CANCELLED';
+        const paid = o.paymentStatus === 'PAID';
+        const target = done ? '/order-completed.html' : paid && !cancelled ? '/payment-confirmed.html' : '/payment.html';
+        if (location.pathname !== target) {
+          history.replaceState(null, '', target + '?id=' + encodeURIComponent(id));
+        }
+
+        $('title').textContent = cancelled
+          ? 'Pesanan dibatalkan'
+          : done
+            ? 'Pesanan selesai!'
+            : paid
+              ? 'Pembayaran dikonfirmasi'
+              : 'Menunggu pembayaran';
+
+        $('detail').innerHTML = `
+          <span class="tag ${paid ? 'ok' : ''}">${esc(statusText(o.orderStatus))} · ${paid ? 'Lunas' : 'Belum lunas'}</span>
+          <p style="margin-top:12px">ID pesanan: <strong>${esc(o._id)}</strong><br>${esc(o.customerName)} · ${esc(methodText(o.paymentMode))}</p>
+          <div class="big">${money(o.totalAmount)}</div>
+          ${queueInfoHtml(o)}
+          <div class="steps">
+            ${['Pesanan masuk', 'Antrean dapur', 'Dimasak', 'Selesai'].map((s, i) => `
+              <span class="${!cancelled && (
+                i === 0 ||
+                (i === 1 && (o.inCookQueue || done)) ||
+                (i === 2 && ['COOKING', 'COMPLETED'].includes(o.orderStatus)) ||
+                (i === 3 && done)
+              ) ? 'active' : ''}">${s}</span>
+            `).join('')}
+          </div>
+          ${o.items.map(i => `
+            <div class="row between cartline">
+              <span>${esc(i.name)} × ${i.quantity}</span>
+              <strong>${money(i.price * i.quantity)}</strong>
+            </div>
+          `).join('')}
+        `;
+
+        $('pay').hidden = paid || cancelled || done;
+        $('qr').hidden = paid || cancelled || done || o.paymentMode !== 'QRIS';
+        if (!$('qr').hidden && !$('qr').getAttribute('src')) {
+          $('qr').src = '/qris.png';
+        }
+        $('instruction').textContent = o.paymentMode === 'QRIS'
+          ? 'Scan QRIS, masukkan nominal sesuai total, dan tunjukkan bukti kepada kasir. Jangan bayar ulang.'
+          : 'Bayar tunai kepada kasir. Status berubah setelah petugas mengonfirmasi.';
+
+        $('cancel').hidden = !o.canCustomerCancel;
+      } catch (e) {
+        note('msg', e.message, true);
+        $('cancel').hidden = true;
+      } finally {
+        working = false;
+      }
+    }
+
+    $('cancel').onclick = async () => {
+      if (!confirm('Batalkan pesanan ini? Pesanan belum masuk ke antrean FIFO dapur.')) return;
+      $('cancel').disabled = true;
+      try {
+        const res = await api('/api/canteen/orders/' + encodeURIComponent(id) + '/cancel', {
+          method: 'POST',
+          credentials: 'omit',
+          headers: headers(),
+        });
+        note('msg', res.refundRequired
+          ? 'Pesanan dibatalkan. Tunjukkan ID pesanan ke kasir untuk proses pengembalian dana.'
+          : 'Pesanan dibatalkan.');
+      } catch (e) {
+        note('msg', e.message, true);
+      } finally {
+        $('cancel').disabled = false;
+        load();
+      }
+    };
+
+    $('refresh').onclick = load;
+    load();
+    setInterval(() => { if (!document.hidden) load(); }, 3000);
+  </script>
+</body>
+</html>
